@@ -16,6 +16,7 @@ pacman -Syu --noconfirm \
 	gtk4              \
 	gtk4-layer-shell  \
 	jdk8-openjdk      \
+	jdk17-openjdk     \
 	jre-openjdk       \
 	libbsd            \
 	libcap            \
@@ -23,14 +24,17 @@ pacman -Syu --noconfirm \
 	libgudev          \
 	libpng            \
 	libportal         \
+	libsecret         \
 	libsndfile        \
 	libunwind         \
 	lz4               \
+	maven             \
 	meson             \
 	openxr            \
 	openssl           \
 	pipewire-audio    \
 	sdl2              \
+	speech-dispatcher \
 	sqlite            \
 	valgrind          \
 	vulkan-headers    \
@@ -45,8 +49,7 @@ echo "Installing debloated packages..."
 echo "---------------------------------------------------------------"
 get-debloated-pkgs --add-common --prefer-nano ffmpeg-mini
 
-# the build needs java 8 to compile the old java code, make sure it
-# is the java/javac that gets used during the builds
+# wolfssl, art_standalone and dx are built with java 8
 export JAVA_HOME=/usr/lib/jvm/java-8-openjdk
 export PATH="$JAVA_HOME/bin:$PATH"
 # some java tools run out of memory on low memory machines, especially
@@ -159,10 +162,14 @@ build_wolfssl
 build_meson_bin bionic_translation
 build_art_standalone
 build_meson_bin libopensles-standalone
-build_meson_bin android_translation_layer
+# the jni_upcall_gen tool needs java 17 to compile (and the app itself
+# compiles fine with javac 17 too, this matches the upstream package)
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk \
+PATH=/usr/lib/jvm/java-17-openjdk/bin:"$PATH" \
+	build_meson_bin android_translation_layer -Ddownload_tool_deps=true
 
-# java 8 is only needed to build, get rid of it so that the resulting
-# AppImage does not bundle the wrong java runtime
-pacman -Rns --noconfirm jdk8-openjdk
+# the jdks and maven are only needed to build, get rid of them so that
+# the resulting AppImage does not bundle the wrong java runtime
+pacman -Rns --noconfirm jdk8-openjdk jdk17-openjdk maven
 
 
