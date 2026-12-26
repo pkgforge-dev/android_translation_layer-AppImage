@@ -44,6 +44,14 @@ pacman -Syu --noconfirm \
 	xz                \
 	zlib              \
 	zip
+if [ "$BUILD_NB" -eq 1 ]; then
+	pacman -Syu --noconfirm \
+		base-devel        \
+		capstone          \
+		clang             \
+		lld               \
+		aarch64-linux-gnu-gcc
+fi
 
 echo "Installing debloated packages..."
 echo "---------------------------------------------------------------"
@@ -154,6 +162,31 @@ build_art_standalone() (
 	make ____PREFIX=/usr ____INSTALL_ETC=/etc ____LIBDIR=lib install
 )
 
+build_nb_qemu() (
+	echo "Building $ATL_SOURCE/qemu-based-native-bridge/nb-qemu..."
+	echo "---------------------------------------------------------------"
+	git clone "$ATL_SOURCE/qemu-based-native-bridge/nb-qemu" ./nb-qemu
+	cd ./nb-qemu
+
+	git submodule update --init --recursive
+	sed -i '33s|.*|           $(BUILDDIR)/libnb-qemu-GLESv2.so \\|' libnb-qemu/Makefile
+	make PREFIX=/usr
+
+	# we cant build gles1 thus we need to somehow replace it to avoid errors (this works just perfectly)
+	cp ./builddir/libnb-qemu/libnb-qemu-GLESv2.so ./builddir/libnb-qemu/libnb-qemu-GLESv1_CM.so
+
+	make PREFIX=/usr install
+
+	# replace binary with helper script
+	mv /usr/bin/android-translation-layer /usr/bin/android-translation-layer-bin
+	tee /usr/bin/android-translation-layer > /dev/null << 'EOF'
+#!/usr/bin/bash
+NB_QEMU_SYSROOT=$APPDIR/share/libnb-qemu-guest android-translation-layer-bin "$@" -X '-Xforce-nb-testing' -X "-XX:NativeBridge=$APPDIR/lib/libnb-qemu.so"
+EOF
+	chmod +x /usr/bin/android-translation-layer
+
+)
+
 # art_standalone requires wolfssl and bionic_translation
 if [ "$ARCH" = 'aarch64' ]; then
 	build_vixl
@@ -167,7 +200,10 @@ build_meson_bin libopensles-standalone
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk \
 PATH=/usr/lib/jvm/java-17-openjdk/bin:"$PATH" \
 	build_meson_bin android_translation_layer -Ddownload_tool_deps=true
-
+# build native bridge after building android_translation_layer
+if [ "$BUILD_NB" -eq 1 ]; then
+	build_nb_qemu
+fi
 # the jdks and maven are only needed to build, get rid of them so that
 # the resulting AppImage does not bundle the wrong java runtime
 pacman -Rns --noconfirm jdk8-openjdk jdk17-openjdk maven
